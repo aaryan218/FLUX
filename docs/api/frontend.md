@@ -1,5 +1,7 @@
 # Gamers'G — Frontend API Documentation
 
+> Reference documentation only: the backend and frontend implementations have been removed, so these endpoints are not currently available.
+
 Base URL: `http://localhost:5000` (or configured API gateway / backend server)
 
 ### Authentication & Authorization
