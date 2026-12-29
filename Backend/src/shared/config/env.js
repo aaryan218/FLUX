@@ -15,6 +15,18 @@ const config = Object.freeze({
   port: Number(process.env.PORT || 3000),
   databaseUrl: process.env.DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5432/gamers_g',
   redisUrl: process.env.REDIS_URL || 'redis://127.0.0.1:6379',
+  kafka: {
+    brokers: (process.env.KAFKA_BROKERS || '127.0.0.1:9092').split(',').map((s) => s.trim()).filter(Boolean),
+    clientId: process.env.KAFKA_CLIENT_ID || 'flux-platform',
+  },
+  rabbitmq: {
+    url: process.env.RABBITMQ_URL || 'amqp://flux:flux_dev_pass@127.0.0.1:5672',
+  },
+  outbox: {
+    pollIntervalMs: Number(process.env.OUTBOX_POLL_INTERVAL_MS || 1000),
+    batchSize: Number(process.env.OUTBOX_BATCH_SIZE || 50),
+  },
+  disputeWindowMs: Number(process.env.DISPUTE_WINDOW_MS || 48 * 60 * 60 * 1000),
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET || 'flux_dev_access_secret_key_change_in_prod_32chars',
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
