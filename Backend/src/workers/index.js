@@ -7,6 +7,7 @@ const { startOutboxPublisher } = require('./outboxPublisher');
 const { startResultsWorker } = require('./resultsWorker');
 const { startNotificationsWorker } = require('./notificationsWorker');
 const { startMediaWorker } = require('./mediaWorker');
+const { startAccountDeletionWorker } = require('./accountDeletionWorker');
 
 async function main() {
   console.log('[flux-workers] starting async backbone...');
@@ -15,6 +16,7 @@ async function main() {
   const stopResults = await startResultsWorker();
   const stopNotifications = await startNotificationsWorker();
   const stopMedia = await startMediaWorker();
+  const stopDeletion = await startAccountDeletionWorker();
 
   async function shutdown(signal) {
     console.log(`[flux-workers] ${signal} received, shutting down...`);
@@ -23,6 +25,7 @@ async function main() {
       stopResults(),
       stopNotifications(),
       stopMedia(),
+      stopDeletion(),
       disconnectKafka(),
       closeRabbit(),
       pool.end(),

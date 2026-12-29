@@ -25,7 +25,9 @@ router.get('/google', controller.googleRedirect);
 router.get('/google/callback', validate({ query: schemas.googleCallbackQuerySchema }), controller.googleCallback);
 router.post('/google/token', authStrictLimiter, validate({ body: schemas.googleIdTokenSchema }), controller.googleIdToken);
 
-// Authenticated Identity Check
+// Authenticated Identity Check, Data Export & Deletion (DPDP/GDPR)
 router.get('/me', requireAuth, controller.me);
+router.get('/export', requireAuth, controller.exportData);
+router.delete('/me', requireAuth, controller.deleteMe);
 
 module.exports = router;

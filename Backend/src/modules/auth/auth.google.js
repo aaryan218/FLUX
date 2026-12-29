@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const config = require('../../shared/config/env');
 const { setWithTTL, getAndDelete } = require('../../shared/redis');
+const { resilientFetch } = require('../../shared/http/resilientFetch');
 const { BadRequestError, ServiceUnavailableError, UnauthorizedError } = require('../../shared/errors');
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -53,7 +54,7 @@ async function exchangeGoogleCode(code, state) {
   }
   const stateData = JSON.parse(rawState);
 
-  const tokenRes = await fetch(GOOGLE_TOKEN_URL, {
+  const tokenRes = await resilientFetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -74,7 +75,7 @@ async function exchangeGoogleCode(code, state) {
     throw new UnauthorizedError('Google did not return an access token', 'GOOGLE_TOKEN_MISSING');
   }
 
-  const userRes = await fetch(GOOGLE_USERINFO_URL, {
+  const userRes = await resilientFetch(GOOGLE_USERINFO_URL, {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
 
@@ -104,7 +105,7 @@ async function verifyGoogleIdToken(idToken) {
     throw new ServiceUnavailableError('Google OAuth client ID is not configured', 'GOOGLE_OAUTH_UNCONFIGURED');
   }
 
-  const res = await fetch(`${GOOGLE_TOKENINFO_URL}?id_token=${encodeURIComponent(idToken)}`);
+  const res = await resilientFetch(`${GOOGLE_TOKENINFO_URL}?id_token=${encodeURIComponent(idToken)}`);
   if (!res.ok) {
     throw new UnauthorizedError('Invalid Google ID token', 'GOOGLE_ID_TOKEN_INVALID');
   }

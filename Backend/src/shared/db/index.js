@@ -10,12 +10,26 @@ const pool = new Pool({
   connectionTimeoutMillis: 3000,
 });
 
+// Optional PostgreSQL Read Replica pool (falls back to primary when unset)
+const readPool = process.env.DATABASE_READ_URL
+  ? new Pool({
+      connectionString: process.env.DATABASE_READ_URL,
+      max: 30,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 3000,
+    })
+  : pool;
+
 pool.on('error', (err) => {
   console.error('[pg] unexpected idle client error:', err.message);
 });
 
 async function query(text, params = []) {
   return pool.query(text, params);
+}
+
+async function readQuery(text, params = []) {
+  return readPool.query(text, params);
 }
 
 async function withTransaction(fn) {
@@ -44,7 +58,9 @@ async function healthCheck() {
 
 module.exports = {
   pool,
+  readPool,
   query,
+  readQuery,
   withTransaction,
   healthCheck,
 };

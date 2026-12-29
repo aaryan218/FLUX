@@ -7,6 +7,7 @@ const db = require('../../shared/db');
 const config = require('../../shared/config/env');
 const { publishEvent } = require('../../shared/kafka/outbox');
 const { signAccessToken, generateOpaqueToken, hashToken } = require('../../shared/auth/jwt');
+const { invalidateAuthCache } = require('../../shared/auth/middleware');
 const {
   BadRequestError,
   ConflictError,
@@ -159,6 +160,7 @@ async function refreshSession({ refreshToken, meta = {} }) {
     if (record.revoked_at) {
       await repo.revokeTokenFamily(client, record.family_id);
       await repo.bumpTokenVersion(client, record.user_id);
+      await invalidateAuthCache(record.user_id);
       await repo.writeAuditLog(client, {
         actorId: record.user_id,
         actorRole: 'user',
@@ -208,6 +210,7 @@ async function logout({ userId, userRole, refreshToken, allSessions = false, met
     if (allSessions) {
       await repo.revokeAllUserRefreshTokens(client, userId);
       await repo.bumpTokenVersion(client, userId);
+      await invalidateAuthCache(userId);
     } else if (refreshToken) {
       const record = await repo.findRefreshTokenForUpdate(client, hashToken(refreshToken));
       if (record && record.user_id === userId && !record.revoked_at) {
@@ -241,6 +244,7 @@ async function changePassword({ userId, currentPassword, newPassword, meta = {} 
     const newHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
     await repo.updatePasswordAndBumpVersion(client, userId, newHash);
     await repo.revokeAllUserRefreshTokens(client, userId);
+    await invalidateAuthCache(userId);
 
     await publishEvent(client, {
       schema: 'identity',
@@ -444,6 +448,74 @@ async function getMe(userId) {
   return toUserDto(user);
 }
 
+async function exportMyData(userId) {
+  const user = await repo.findUserById(userId);
+  if (!user) throw new UnauthorizedError('User not found');
+
+  const [profileRes, gameProfilesRes, notificationsRes] = await Promise.all([
+    db.query(`SELECT * FROM profiles.player_profiles WHERE user_id = $1`, [userId]).catch(() => ({ rows: [] })),
+    db.query(`SELECT * FROM profiles.player_game_profiles WHERE user_id = $1`, [userId]).catch(() => ({ rows: [] })),
+    db.query(`SELECT id, type, title, body, is_read, created_at FROM notifications.items WHERE user_id = $1 ORDER BY created_at DESC LIMIT 200`, [userId]).catch(() => ({ rows: [] })),
+  ]);
+
+  return {
+    exportedAt: new Date().toISOString(),
+    account: toUserDto(user),
+    profile: profileRes.rows[0] || null,
+    gameProfiles: gameProfilesRes.rows,
+    notifications: notificationsRes.rows,
+  };
+}
+
+async function deleteAccount({ userId, userRole, meta = {} }) {
+  return db.withTransaction(async (client) => {
+    const user = await repo.findUserById(userId, client);
+    if (!user) throw new UnauthorizedError('User not found');
+
+    const anonymizedUsername = `deleted_${userId.slice(0, 8)}`;
+    await client.query(
+      `UPDATE identity.users
+       SET email = NULL,
+           phone = NULL,
+           google_id = NULL,
+           password_hash = NULL,
+           username = $2,
+           display_name = 'Deleted Player',
+           avatar_url = NULL,
+           status = 'deleted',
+           token_version = token_version + 1,
+           deleted_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1`,
+      [userId, anonymizedUsername]
+    );
+
+    await repo.revokeAllUserRefreshTokens(client, userId);
+    await invalidateAuthCache(userId);
+
+    await publishEvent(client, {
+      schema: 'identity',
+      aggregateType: 'user',
+      aggregateId: userId,
+      eventType: 'user.deleted',
+      correlationId: meta.correlationId,
+      payload: { userId }, // PII-free reference ID per Section 13
+    });
+
+    await repo.writeAuditLog(client, {
+      actorId: userId,
+      actorRole: userRole,
+      action: 'AUTH_ACCOUNT_DELETED',
+      targetId: userId,
+      reasonCode: 'USER_REQUESTED_DELETION',
+      ipAddress: meta.ipAddress,
+      correlationId: meta.correlationId,
+    });
+
+    return { deleted: true, userId };
+  });
+}
+
 module.exports = {
   register,
   login,
@@ -456,5 +528,7 @@ module.exports = {
   authenticateWithGoogleCode,
   authenticateWithGoogleIdToken,
   getMe,
+  exportMyData,
+  deleteAccount,
   toUserDto,
 };

@@ -144,6 +144,28 @@ async function me(req, res, next) {
   }
 }
 
+async function exportData(req, res, next) {
+  try {
+    const exported = await authService.exportMyData(req.user.id);
+    return res.status(200).json({ success: true, data: exported, correlationId: req.correlationId });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function deleteMe(req, res, next) {
+  try {
+    const result = await authService.deleteAccount({
+      userId: req.user.id,
+      userRole: req.user.role,
+      meta: extractMeta(req),
+    });
+    return res.status(200).json({ success: true, data: result, correlationId: req.correlationId });
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
@@ -156,4 +178,6 @@ module.exports = {
   googleCallback,
   googleIdToken,
   me,
+  exportData,
+  deleteMe,
 };

@@ -3,10 +3,23 @@
 const { UnauthorizedError, ForbiddenError } = require('../errors');
 const { verifyAccessToken } = require('./jwt');
 const db = require('../db');
+const redis = require('../redis');
+
+const AUTH_CACHE_TTL_SEC = 60;
+
+function authCacheKey(userId) {
+  return `auth:user:${userId}`;
+}
+
+async function invalidateAuthCache(userId) {
+  if (!userId) return;
+  await redis.delKey(authCacheKey(userId));
+}
 
 /**
- * Extracts and verifies the Bearer JWT, then validates against the user's
- * current status and token_version so revoked sessions fail immediately.
+ * Extracts and verifies the Bearer JWT, then checks cached user auth state
+ * in Redis (60s TTL, invalidated immediately on logout/password/delete/reuse)
+ * to eliminate per-request PostgreSQL hits.
  */
 async function requireAuth(req, _res, next) {
   try {
@@ -23,14 +36,22 @@ async function requireAuth(req, _res, next) {
       return next(new UnauthorizedError('Invalid or expired access token', 'TOKEN_INVALID'));
     }
 
-    const { rows } = await db.query(
-      `SELECT id, username, display_name, email, role, status, is_verified, token_version
-       FROM identity.users
-       WHERE id = $1 AND deleted_at IS NULL`,
-      [decoded.sub]
-    );
+    const cacheKey = authCacheKey(decoded.sub);
+    let user = await redis.getJson(cacheKey);
 
-    const user = rows[0];
+    if (!user) {
+      const { rows } = await db.query(
+        `SELECT id, username, display_name, email, role, status, is_verified, token_version
+         FROM identity.users
+         WHERE id = $1 AND deleted_at IS NULL`,
+        [decoded.sub]
+      );
+      user = rows[0] || null;
+      if (user) {
+        await redis.setJson(cacheKey, user, AUTH_CACHE_TTL_SEC);
+      }
+    }
+
     if (!user) {
       return next(new UnauthorizedError('Account no longer exists'));
     }
@@ -38,6 +59,7 @@ async function requireAuth(req, _res, next) {
       return next(new ForbiddenError(`Account is ${user.status}`, 'ACCOUNT_RESTRICTED'));
     }
     if (user.token_version !== decoded.tv) {
+      await invalidateAuthCache(decoded.sub);
       return next(new UnauthorizedError('Session has been revoked', 'SESSION_REVOKED'));
     }
 
@@ -63,4 +85,5 @@ function requireRole(...allowedRoles) {
 module.exports = {
   requireAuth,
   requireRole,
+  invalidateAuthCache,
 };

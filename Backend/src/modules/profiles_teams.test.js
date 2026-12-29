@@ -290,6 +290,7 @@ jest.mock('../shared/db', () => {
   return {
     pool: { end: jest.fn() },
     query: (sql, params) => mockClient.query(sql, params),
+    readQuery: (sql, params) => mockClient.query(sql, params),
     withTransaction: async (fn) => fn(mockClient),
     healthCheck: async () => true,
     __ids: { bgmiId, valId, userId1, userId2 },
