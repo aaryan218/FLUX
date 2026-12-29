@@ -27,6 +27,12 @@ const config = Object.freeze({
     batchSize: Number(process.env.OUTBOX_BATCH_SIZE || 50),
   },
   disputeWindowMs: Number(process.env.DISPUTE_WINDOW_MS || 48 * 60 * 60 * 1000),
+  payments: {
+    enabled: process.env.PAYMENTS_ENABLED !== 'false',
+    platformFeeBps: Number(process.env.PLATFORM_FEE_BPS || 500), // 5% = 500 bps
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || 'dev_razorpay_webhook_secret',
+    cashfreeWebhookSecret: process.env.CASHFREE_WEBHOOK_SECRET || 'dev_cashfree_webhook_secret',
+  },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET || 'flux_dev_access_secret_key_change_in_prod_32chars',
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',

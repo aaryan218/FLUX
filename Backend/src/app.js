@@ -10,6 +10,7 @@ const config = require('./shared/config/env');
 const db = require('./shared/db');
 const redis = require('./shared/redis');
 const { apiLimiter } = require('./shared/ratelimit');
+const { metricsMiddleware, renderPrometheusMetrics } = require('./shared/metrics');
 const { errorHandler, NotFoundError } = require('./shared/errors');
 const authRoutes = require('./modules/auth/auth.routes');
 const gamesRoutes = require('./modules/games/games.routes');
@@ -25,6 +26,7 @@ const trustRoutes = require('./modules/trust/trust.routes');
 const notificationsRoutes = require('./modules/notifications/notifications.routes');
 const mediaRoutes = require('./modules/media/media.routes');
 const voiceRoutes = require('./modules/voice/voice.routes');
+const paymentsRoutes = require('./modules/payments/payments.routes');
 
 const app = express();
 
@@ -56,7 +58,13 @@ if (config.env !== 'test') {
   app.use(morgan(':method :url :status :response-time ms - :req[x-request-id]'));
 }
 
-// Health & Readiness probes
+app.use(metricsMiddleware);
+
+// Health, Readiness & Prometheus Metrics probes
+app.get('/metrics', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.status(200).send(renderPrometheusMetrics());
+});
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok', service: 'flux-api', timestamp: new Date().toISOString() });
 });
@@ -92,6 +100,7 @@ app.use('/api/v1/trust', trustRoutes);
 app.use('/api/v1/notifications', notificationsRoutes);
 app.use('/api/v1/posts', mediaRoutes);
 app.use('/api/v1/voice', voiceRoutes);
+app.use('/api/v1/payments', paymentsRoutes);
 
 // 404 handler
 app.use((req, _res, next) => {
