@@ -58,6 +58,14 @@ async function setupTopology(ch) {
     });
     await ch.bindQueue(`notifications.${rk}`, 'notifications', rk);
   }
+
+  // Media scan/transcode queue
+  await ch.assertQueue('media.scan', {
+    durable: true,
+    deadLetterExchange: 'flux.dlx',
+    deadLetterRoutingKey: 'media.dlq',
+  });
+  await ch.bindQueue('media.scan', 'media', 'scan');
 }
 
 /**

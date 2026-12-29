@@ -6,6 +6,7 @@ const { closeRabbit } = require('../shared/rabbitmq/client');
 const { startOutboxPublisher } = require('./outboxPublisher');
 const { startResultsWorker } = require('./resultsWorker');
 const { startNotificationsWorker } = require('./notificationsWorker');
+const { startMediaWorker } = require('./mediaWorker');
 
 async function main() {
   console.log('[flux-workers] starting async backbone...');
@@ -13,6 +14,7 @@ async function main() {
   const stopOutbox = startOutboxPublisher();
   const stopResults = await startResultsWorker();
   const stopNotifications = await startNotificationsWorker();
+  const stopMedia = await startMediaWorker();
 
   async function shutdown(signal) {
     console.log(`[flux-workers] ${signal} received, shutting down...`);
@@ -20,6 +22,7 @@ async function main() {
     await Promise.allSettled([
       stopResults(),
       stopNotifications(),
+      stopMedia(),
       disconnectKafka(),
       closeRabbit(),
       pool.end(),

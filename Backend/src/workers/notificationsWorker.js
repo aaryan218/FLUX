@@ -4,6 +4,7 @@ const db = require('../shared/db');
 const { createConsumer } = require('../shared/kafka/client');
 const { claimEventOnce } = require('../shared/kafka/idempotency');
 const { enqueueJob, getRabbitChannel } = require('../shared/rabbitmq/client');
+const notificationsService = require('../modules/notifications/notifications.service');
 
 async function routeEventToNotifications(event) {
   if (!event || !event.eventId) return false;
@@ -56,8 +57,17 @@ async function startNotificationsWorker() {
       if (!msg) return;
       try {
         const job = JSON.parse(msg.content.toString());
-        // Production hook: integrate FCM / SES / in-app DB insert here
-        console.log(`[notifications-worker] [${queue}] delivered job ${job.jobId}: ${job.payload.title}`);
+        if (queue === 'notifications.inapp' && job.payload?.data?.userId) {
+          await notificationsService.createAndDeliverInAppNotification({
+            userId: job.payload.data.userId,
+            type: job.payload.eventType || 'system',
+            title: job.payload.title,
+            body: job.payload.body || job.payload.title,
+            data: job.payload.data,
+          });
+        } else {
+          console.log(`[notifications-worker] [${queue}] delivered job ${job.jobId}: ${job.payload.title}`);
+        }
         ch.ack(msg);
       } catch (err) {
         console.error(`[notifications-worker] [${queue}] failed, routing to DLQ:`, err.message);

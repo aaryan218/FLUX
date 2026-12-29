@@ -11,6 +11,7 @@ const OUTBOX_SCHEMAS = [
   'messaging',
   'tournaments',
   'trust',
+  'media',
 ];
 
 async function publishSchemaOutboxBatch(schema, producer, batchSize = config.outbox.batchSize) {

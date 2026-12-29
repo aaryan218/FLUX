@@ -22,6 +22,9 @@ const recruitmentRoutes = require('./modules/recruitment/recruitment.routes');
 const messagingRoutes = require('./modules/messaging/messaging.routes');
 const tournamentsRoutes = require('./modules/tournaments/tournaments.routes');
 const trustRoutes = require('./modules/trust/trust.routes');
+const notificationsRoutes = require('./modules/notifications/notifications.routes');
+const mediaRoutes = require('./modules/media/media.routes');
+const voiceRoutes = require('./modules/voice/voice.routes');
 
 const app = express();
 
@@ -86,6 +89,9 @@ app.use('/api/v1/recruitment', recruitmentRoutes);
 app.use('/api/v1/messaging', messagingRoutes);
 app.use('/api/v1/tournaments', tournamentsRoutes);
 app.use('/api/v1/trust', trustRoutes);
+app.use('/api/v1/notifications', notificationsRoutes);
+app.use('/api/v1/posts', mediaRoutes);
+app.use('/api/v1/voice', voiceRoutes);
 
 // 404 handler
 app.use((req, _res, next) => {
