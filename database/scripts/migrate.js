@@ -2,8 +2,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { Pool } = require('pg');
-require('dotenv').config({ path: path.resolve(__dirname, '../../Backend/.env') });
+const { Pool } = require(path.resolve(__dirname, '../../Backend/node_modules/pg'));
+require(path.resolve(__dirname, '../../Backend/node_modules/dotenv')).config({
+  path: path.resolve(__dirname, '../../Backend/.env'),
+});
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../migrations');
 
