@@ -104,8 +104,8 @@ async function createCheckoutOrder(userId, { tournamentId, teamId, gatewayName =
   });
 }
 
-async function handleGatewayWebhook(gatewayName, payload, signatureHeader, correlationId) {
-  if (!gateway.verifyWebhookSignature(payload, signatureHeader, gatewayName)) {
+async function handleGatewayWebhook(gatewayName, payload, signatureHeader, correlationId, rawBody = null) {
+  if (!gateway.verifyWebhookSignature(rawBody || payload, signatureHeader, gatewayName)) {
     throw new UnauthorizedError('Invalid payment webhook signature', 'INVALID_WEBHOOK_SIGNATURE');
   }
 

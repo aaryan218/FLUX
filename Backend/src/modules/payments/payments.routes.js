@@ -54,7 +54,8 @@ router.post(
         req.params.gateway,
         req.body,
         signature,
-        req.correlationId
+        req.correlationId,
+        req.rawBody
       );
       return res.status(200).json({ success: true, data: result, correlationId: req.correlationId });
     } catch (err) {

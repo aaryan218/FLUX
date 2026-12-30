@@ -22,5 +22,7 @@ describe('FLUX Production Observability (/metrics, /health, /ready)', () => {
     expect(res.text).toContain('flux_http_requests_total{method="GET",route="/health",status="200"}');
     expect(res.text).toContain('flux_http_request_duration_ms_bucket{method="GET",route="/health",le="500"}');
     expect(res.text).toContain('process_resident_memory_bytes');
+    expect(res.text).toContain('flux_pg_pool_total');
+    expect(res.text).toContain('flux_pg_pool_waiting');
   });
 });

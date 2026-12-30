@@ -67,7 +67,11 @@ router.post(
   }),
   async (req, res, next) => {
     try {
-      const result = await service.handleProviderWebhook(req.body, req.headers['x-voice-signature'] || req.headers.authorization);
+      const result = await service.handleProviderWebhook(
+        req.body,
+        req.headers['x-voice-signature'] || req.headers.authorization,
+        req.rawBody
+      );
       return res.status(200).json({ success: true, data: result, correlationId: req.correlationId });
     } catch (err) {
       return next(err);

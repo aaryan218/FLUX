@@ -1,5 +1,7 @@
 'use strict';
 
+const db = require('../db');
+
 const BUCKETS_MS = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
 const requestCounts = new Map();
 const durationBuckets = new Map();
@@ -67,13 +69,23 @@ function renderPrometheusMetrics() {
   }
 
   const mem = process.memoryUsage();
+  const pool = db.pool || {};
   lines.push(
     '# HELP process_resident_memory_bytes Resident memory size in bytes',
     '# TYPE process_resident_memory_bytes gauge',
     `process_resident_memory_bytes ${mem.rss}`,
     '# HELP process_uptime_seconds Process uptime in seconds',
     '# TYPE process_uptime_seconds gauge',
-    `process_uptime_seconds ${Math.floor(process.uptime())}`
+    `process_uptime_seconds ${Math.floor(process.uptime())}`,
+    '# HELP flux_pg_pool_total Total PostgreSQL pool clients',
+    '# TYPE flux_pg_pool_total gauge',
+    `flux_pg_pool_total ${pool.totalCount ?? 0}`,
+    '# HELP flux_pg_pool_idle Idle PostgreSQL pool clients',
+    '# TYPE flux_pg_pool_idle gauge',
+    `flux_pg_pool_idle ${pool.idleCount ?? 0}`,
+    '# HELP flux_pg_pool_waiting Waiting PostgreSQL pool requests',
+    '# TYPE flux_pg_pool_waiting gauge',
+    `flux_pg_pool_waiting ${pool.waitingCount ?? 0}`
   );
 
   return `${lines.join('\n')}\n`;

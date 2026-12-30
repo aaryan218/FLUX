@@ -15,7 +15,7 @@ const playerSearchSchema = z.object({
   state: z.string().trim().optional(),
   lookingForTeam: z.enum(['true', 'false']).optional(),
   q: z.string().trim().max(80).optional(),
-  cursor: z.string().datetime().optional(),
+  cursor: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
@@ -27,10 +27,31 @@ const teamSearchSchema = z.object({
   state: z.string().trim().optional(),
   lookingForPlayers: z.enum(['true', 'false']).optional(),
   q: z.string().trim().max(80).optional(),
-  cursor: z.string().datetime().optional(),
+  cursor: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+
+function encodeCursor(updatedAt, id) {
+  return Buffer.from(`${new Date(updatedAt).toISOString()}|${id}`, 'utf8').toString('base64url');
+}
+
+function decodeCursor(raw) {
+  if (!raw) return null;
+  if (raw.includes('T') && raw.endsWith('Z')) {
+    return { ts: raw, id: null };
+  }
+  try {
+    const decoded = Buffer.from(raw, 'base64url').toString('utf8');
+    const [ts, id] = decoded.split('|');
+    if (ts && !Number.isNaN(Date.parse(ts))) {
+      return { ts, id: id || null };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function hashQueryKey(prefix, params) {
   const hash = crypto.createHash('sha1').update(JSON.stringify(params)).digest('hex');
@@ -81,16 +102,20 @@ router.get('/players', validate({ query: playerSearchSchema }), async (req, res,
           const p = `$${params.length}`;
           conditions.push(`(pgp.ign ILIKE ${p} OR pp.username ILIKE ${p} OR pp.display_name ILIKE ${p})`);
         }
-        // Keyset/cursor pagination avoids OFFSET scan degradation on deep pages
-        if (q.cursor) {
-          params.push(q.cursor);
+        // Deterministic (updated_at, id) keyset cursor avoids skipped/duplicate rows on equal timestamps
+        const decodedCursor = decodeCursor(q.cursor);
+        if (decodedCursor?.ts && decodedCursor?.id) {
+          params.push(decodedCursor.ts, decodedCursor.id);
+          conditions.push(`(pgp.updated_at, pgp.id) < ($${params.length - 1}, $${params.length})`);
+        } else if (decodedCursor?.ts) {
+          params.push(decodedCursor.ts);
           conditions.push(`pgp.updated_at < $${params.length}`);
         }
 
         const fetchLimit = q.limit + 1;
         params.push(fetchLimit);
         const limitParam = `$${params.length}`;
-        const offsetClause = q.cursor ? '' : `OFFSET ${(q.page - 1) * q.limit}`;
+        const offsetClause = decodedCursor ? '' : `OFFSET ${(q.page - 1) * q.limit}`;
 
         const sql = `
           SELECT pp.user_id, pp.username, pp.display_name, pp.avatar_url, pp.region, pp.state,
@@ -102,15 +127,16 @@ router.get('/players', validate({ query: playerSearchSchema }), async (req, res,
           JOIN profiles.player_profiles pp ON pp.user_id = pgp.user_id
           JOIN profiles.games g ON g.id = pgp.game_id
           WHERE ${conditions.join(' AND ')}
-          ORDER BY pp.is_verified DESC, pgp.updated_at DESC
+          ORDER BY pp.is_verified DESC, pgp.updated_at DESC, pgp.id DESC
           LIMIT ${limitParam} ${offsetClause}
         `;
 
         const { rows } = await db.readQuery(sql, params);
         const hasMore = rows.length > q.limit;
         const items = hasMore ? rows.slice(0, q.limit) : rows;
-        const nextCursor = hasMore && items[items.length - 1]?.updated_at
-          ? new Date(items[items.length - 1].updated_at).toISOString()
+        const last = items[items.length - 1];
+        const nextCursor = hasMore && last?.updated_at && last?.game_profile_id
+          ? encodeCursor(last.updated_at, last.game_profile_id)
           : null;
 
         return { items, page: q.page, limit: q.limit, hasMore, nextCursor };
@@ -167,15 +193,19 @@ router.get('/teams', validate({ query: teamSearchSchema }), async (req, res, nex
           const p = `$${params.length}`;
           conditions.push(`(t.name ILIKE ${p} OR t.tag ILIKE ${p})`);
         }
-        if (q.cursor) {
-          params.push(q.cursor);
+        const decodedCursor = decodeCursor(q.cursor);
+        if (decodedCursor?.ts && decodedCursor?.id) {
+          params.push(decodedCursor.ts, decodedCursor.id);
+          conditions.push(`(t.updated_at, t.id) < ($${params.length - 1}, $${params.length})`);
+        } else if (decodedCursor?.ts) {
+          params.push(decodedCursor.ts);
           conditions.push(`t.updated_at < $${params.length}`);
         }
 
         const fetchLimit = q.limit + 1;
         params.push(fetchLimit);
         const limitParam = `$${params.length}`;
-        const offsetClause = q.cursor ? '' : `OFFSET ${(q.page - 1) * q.limit}`;
+        const offsetClause = decodedCursor ? '' : `OFFSET ${(q.page - 1) * q.limit}`;
 
         const sql = `
           SELECT t.id, t.name, t.tag, t.logo_url, t.region, t.state, t.division,
@@ -186,15 +216,16 @@ router.get('/teams', validate({ query: teamSearchSchema }), async (req, res, nex
           FROM profiles.teams t
           JOIN profiles.games g ON g.id = t.game_id
           WHERE ${conditions.join(' AND ')}
-          ORDER BY t.is_verified DESC, t.updated_at DESC
+          ORDER BY t.is_verified DESC, t.updated_at DESC, t.id DESC
           LIMIT ${limitParam} ${offsetClause}
         `;
 
         const { rows } = await db.readQuery(sql, params);
         const hasMore = rows.length > q.limit;
         const items = hasMore ? rows.slice(0, q.limit) : rows;
-        const nextCursor = hasMore && items[items.length - 1]?.updated_at
-          ? new Date(items[items.length - 1].updated_at).toISOString()
+        const last = items[items.length - 1];
+        const nextCursor = hasMore && last?.updated_at && last?.id
+          ? encodeCursor(last.updated_at, last.id)
           : null;
 
         return { items, page: q.page, limit: q.limit, hasMore, nextCursor };

@@ -50,12 +50,36 @@ app.use((req, res, next) => {
   next();
 });
 
-// Body parsing with strict size limits
-app.use(express.json({ limit: '1mb' }));
+// Body parsing with strict size limits + rawBody capture for webhook HMAC verification
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  },
+}));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
+// Structured JSON request logging (includes correlationId & outcome)
 if (config.env !== 'test') {
-  app.use(morgan(':method :url :status :response-time ms - :req[x-request-id]'));
+  app.use((req, res, next) => {
+    const start = process.hrtime.bigint();
+    res.on('finish', () => {
+      const durationMs = Number((Number(process.hrtime.bigint() - start) / 1e6).toFixed(2));
+      const log = {
+        timestamp: new Date().toISOString(),
+        level: res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+        service: 'flux-api',
+        requestId: req.correlationId,
+        method: req.method,
+        path: req.originalUrl,
+        status: res.statusCode,
+        durationMs,
+        outcome: res.statusCode < 400 ? 'success' : 'error',
+      };
+      console.log(JSON.stringify(log));
+    });
+    next();
+  });
 }
 
 app.use(metricsMiddleware);

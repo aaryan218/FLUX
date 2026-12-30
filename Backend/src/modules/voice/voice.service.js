@@ -127,8 +127,8 @@ async function getRoomPresence(teamId, userId) {
   return { room, participants: rows };
 }
 
-async function handleProviderWebhook(payload, signatureHeader) {
-  if (!voiceProvider.verifyWebhookSignature(payload, signatureHeader)) {
+async function handleProviderWebhook(payload, signatureHeader, rawBody = null) {
+  if (!voiceProvider.verifyWebhookSignature(rawBody || payload, signatureHeader)) {
     throw new UnauthorizedError('Invalid voice provider webhook signature');
   }
 
